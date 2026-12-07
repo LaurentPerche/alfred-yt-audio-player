@@ -2,6 +2,14 @@
 
 ## Current
 
+### v1.0.0 (release candidate)
+
+* Prepare the clipboard-first menu, playback controls, top-three history ranking, and audio presets for public distribution
+* Improve resolver timeout handling and preserve existing audio when a new URL cannot be resolved
+* Keep player diagnostics locally and detect immediate player exits before announcing startup
+* Document Python 3.10+, dependency setup, troubleshooting, and AI assistance
+* Complete release checks in `RELEASE_CHECKLIST.md` before publishing
+
 ### v0.12.1 (development)
 
 * Keep clipboard playback first, then Pause/Resume, Stop, the top three most-played videos (including single plays), and audio level last; omit additional recent-video rows; prevent Alfred's learned selections from reordering the default menu

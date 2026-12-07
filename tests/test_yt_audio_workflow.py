@@ -333,6 +333,7 @@ class VolumeTests(unittest.TestCase):
 
     def test_start_playback_passes_selected_volume_to_ffplay(self) -> None:
         process = Mock(pid=4321)
+        process.wait.side_effect = yt_audio_workflow.subprocess.TimeoutExpired("ffplay", 0.5)
         with self.patch_paths():
             yt_audio_workflow.set_volume_level("low")
             with patch.object(yt_audio_workflow, "dependency_errors", return_value=[]), patch.object(
@@ -349,6 +350,7 @@ class VolumeTests(unittest.TestCase):
 
     def test_start_playback_can_resume_near_previous_position(self) -> None:
         process = Mock(pid=4321)
+        process.wait.side_effect = yt_audio_workflow.subprocess.TimeoutExpired("ffplay", 0.5)
         with self.patch_paths(), patch.object(
             yt_audio_workflow, "dependency_errors", return_value=[]
         ), patch.object(yt_audio_workflow, "stop_existing_playback"), patch.object(
@@ -367,6 +369,39 @@ class VolumeTests(unittest.TestCase):
 
         command = popen.call_args.args[0]
         self.assertEqual(command[command.index("-ss") + 1], "42")
+
+    def test_immediate_player_failure_does_not_save_state_or_history(self) -> None:
+        process = Mock(pid=4321)
+        process.wait.return_value = 1
+        with self.patch_paths(), patch.object(
+            yt_audio_workflow, "dependency_errors", return_value=[]
+        ), patch.object(yt_audio_workflow, "stop_existing_playback"), patch.object(
+            yt_audio_workflow, "notify"
+        ) as notify, patch.object(
+            yt_audio_workflow, "resolve_audio", return_value=("Test", "https://stream.example/audio")
+        ), patch.object(yt_audio_workflow.subprocess, "Popen", return_value=process):
+            with self.assertRaisesRegex(RuntimeError, "exited before playback"):
+                yt_audio_workflow.start_playback("https://youtu.be/abc123")
+        self.assertFalse((self.data_dir / "state.json").exists())
+        self.assertFalse((self.data_dir / "history.json").exists())
+        self.assertNotIn("Playback started", [call.args[0] for call in notify.call_args_list])
+        self.assertTrue((self.data_dir / "ffplay.log").exists())
+
+    def test_resolver_failure_keeps_existing_playback(self) -> None:
+        with self.patch_paths(), patch.object(
+            yt_audio_workflow, "dependency_errors", return_value=[]
+        ), patch.object(yt_audio_workflow, "stop_existing_playback") as stop, patch.object(
+            yt_audio_workflow, "notify"
+        ), patch.object(yt_audio_workflow, "resolve_audio", side_effect=RuntimeError("Unavailable")):
+            with self.assertRaisesRegex(RuntimeError, "Unavailable"):
+                yt_audio_workflow.start_playback("https://youtu.be/abc123")
+        stop.assert_not_called()
+
+    def test_resolver_timeout_is_actionable(self) -> None:
+        with patch.object(yt_audio_workflow.subprocess, "run", side_effect=
+                          yt_audio_workflow.subprocess.TimeoutExpired("yt-dlp", 45)):
+            with self.assertRaisesRegex(RuntimeError, "Check your connection"):
+                yt_audio_workflow.resolve_audio("https://www.youtube.com/watch?v=abc123")
 
     def test_playback_position_excludes_time_spent_paused(self) -> None:
         state = {

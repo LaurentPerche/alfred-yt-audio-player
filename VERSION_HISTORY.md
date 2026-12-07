@@ -2,6 +2,19 @@
 
 Total estimated effort so far: ~9 hours
 
+## v1.0.0 (release candidate)
+
+Release status: prepared for validation; not published
+
+* Includes the clipboard-first menu, Pause/Resume and Stop, top-three ranked history, and matching audio-level icons
+* Adds persistent volume presets, installation guidance, and local player diagnostics
+* Detects immediate player failure and preserves existing playback if URL resolution fails
+* 32 unit tests and real ffplay controls with a local dummy-audio fixture pass
+* Live YouTube validation is blocked by HTTP 429 / bot verification; fresh Alfred import and audible playback remain unverified for this candidate
+* See `RELEASE_CHECKLIST.md` for the publication gate
+
+No shipped-release effort has been added to the cumulative total for this candidate.
+
 ## v0.11.0
 
 Release status: public feature release

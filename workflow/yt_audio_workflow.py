@@ -669,12 +669,17 @@ def resolve_audio(url: str) -> tuple[str, str]:
     command = [
         YTDLP_BIN,
         "--no-playlist",
+        "-f",
+        "bestaudio/best",
         "--print",
         "%(title)s",
         "--get-url",
         url,
     ]
-    result = subprocess.run(command, check=False, capture_output=True, text=True)
+    try:
+        result = subprocess.run(command, check=False, capture_output=True, text=True, timeout=45)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError("Could not resolve YouTube audio. Check your connection and update yt-dlp.") from exc
     if result.returncode != 0:
         error_text = (result.stderr or result.stdout).strip() or "Unknown yt-dlp failure"
         raise RuntimeError(error_text)
@@ -706,12 +711,12 @@ def start_playback(
     if missing:
         raise RuntimeError(f"Missing required dependencies: {', '.join(missing)}")
 
-    stop_existing_playback()
     if announce:
         notify("YT Audio Player", "Resolving YouTube audio stream…")
     title, stream_url = resolve_audio(normalized)
     volume_level = load_volume_level()
     volume_percent = VOLUME_PRESETS[volume_level]
+    stop_existing_playback()
 
     command = [
         FFPLAY_BIN,
@@ -726,12 +731,24 @@ def start_playback(
         command.extend(["-ss", str(start_at_seconds)])
     command.append(stream_url)
 
-    process = subprocess.Popen(
-        command,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        preexec_fn=os.setsid,
-    )
+    log_path = STATE_PATH.parent / "ffplay.log"
+    try:
+        with log_path.open("w") as error_log:
+            process = subprocess.Popen(
+                command,
+                stdout=subprocess.DEVNULL,
+                stderr=error_log,
+                preexec_fn=os.setsid,
+            )
+        try:
+            process.wait(timeout=0.5)
+        except subprocess.TimeoutExpired:
+            pass
+        else:
+            STATE_PATH.unlink(missing_ok=True)
+            raise RuntimeError(f"Audio player exited before playback started. See {log_path}")
+    except OSError as exc:
+        raise RuntimeError("Could not start ffplay. Check your FFmpeg installation.") from exc
     now = int(time.time())
     if paused:
         os.killpg(process.pid, signal.SIGSTOP)
@@ -753,7 +770,7 @@ def start_playback(
     if update_play_history:
         update_history(normalized, title)
     if announce:
-        notify("Now playing", f"{title} ({volume_label(volume_level)} volume)")
+        notify("Playback started", f"{title} ({volume_label(volume_level)} volume)")
     return process.pid
 
 

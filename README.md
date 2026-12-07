@@ -4,7 +4,7 @@ Play YouTube links as background audio directly from Alfred on macOS using `yt-d
 
 Current public release: `v0.11.0`
 
-Current development build: `v0.12.1`
+V1 release candidate: `v1.0.0` (validation in progress)
 
 This is an early public release. It works well in local testing, but it has not been fully tested across different macOS and Alfred setups yet. Feedback, bug reports, and edge cases are very welcome.
 
@@ -30,7 +30,7 @@ This workflow is for people who already live in Alfred and want a fast way to:
 
 ## Screenshots
 
-Current development build (`v0.12.1`): clipboard playback first, then playback controls, the three most-played videos, and audio level last:
+Current design: clipboard playback first, then playback controls, the three most-played videos, and audio level last:
 
 ![Alfred results showing clipboard playback, Pause, Stop, three videos ranked by play count, and the matching audio-level icon](docs/screenshots/alfred-search-results.png)
 
@@ -44,7 +44,7 @@ Audio-level choices with matching speaker icons (`yt volume`):
 
 ## Release Notes
 
-The unreleased `v0.12.1` development build adds workflow-specific audio levels:
+The V1 release candidate includes workflow-specific audio levels:
 
 * type `yt volume` and choose Max (100%), Medium (55%), or Low (25%)
 * apply a changed level to current playback with a brief reconnect, then keep it as the default
@@ -74,9 +74,9 @@ Known caveat:
 * macOS
 * `yt-dlp`
 * `ffplay`
-* `python3`
+* Python 3.10 or newer (`python3`)
 
-The workflow now runs `python3` from `PATH`, so standard Homebrew or system Python setups should work on both Intel and Apple Silicon Macs as long as `python3` is available in Alfred's shell environment.
+The workflow runs `python3` from `PATH` and searches standard Apple Silicon and Intel Homebrew locations. Python 3.10+ is required; the macOS-provided Python may be too old.
 
 ## Supported URL Formats
 
@@ -98,19 +98,35 @@ The workflow currently accepts common YouTube link formats including:
 
 ## Install
 
-1. Run:
+1. Install [Homebrew](https://brew.sh/) if needed, then install the dependencies in Terminal:
+
+```zsh
+brew install python yt-dlp ffmpeg
+python3 --version
+ffplay -version
+```
+
+Python must be 3.10 or newer. `ffplay` is provided by FFmpeg; check that your installation includes it.
+
+2. Download **YT Audio Player.alfredworkflow** from [GitHub Releases](https://github.com/LaurentPerche/alfred-yt-audio-player/releases/latest), open it, and import it into Alfred with Powerpack.
+3. Copy a public YouTube video URL, open Alfred, and type `yt`.
+
+The workflow does not install dependencies automatically. You do not need a YouTube account, API key, or browser cookies for ordinary public videos.
+
+### Build from source
 
 ```zsh
 ./scripts/package_workflow.sh
+open "dist/YT Audio Player.alfredworkflow"
 ```
 
-2. Open the generated file:
+### Troubleshooting
 
-`dist/YT Audio Player.alfredworkflow`
-
-3. Import it into Alfred.
-
-For the easiest install path after publishing, download the latest `.alfredworkflow` file from the GitHub Releases page and open it directly.
+* **Missing dependency:** run the commands above and confirm `command -v python3 yt-dlp ffplay` points to your installed tools. Alfred searches `/opt/homebrew/bin` and `/usr/local/bin` first.
+* **Python error:** check `python3 --version` in Terminal; versions older than 3.10 cannot run this workflow.
+* **YouTube extraction error:** run `brew upgrade yt-dlp`, check your connection, and try a public video without sign-in or regional restrictions.
+* **Player exits or no sound:** check your Mac output device and selected workflow audio level. Open Alfred's workflow debugger for action errors; `ffplay.log` in the workflow data directory contains player diagnostics from the latest launch. Surviving the brief startup check confirms the process is running, not that audible output is guaranteed.
+* **Reporting a bug:** include macOS, Alfred, Python, yt-dlp, and FFmpeg versions plus the relevant error. Review logs before sharing: they may contain video titles, URLs, or temporary stream links.
 
 ## Usage
 
@@ -139,6 +155,8 @@ The workflow stores runtime state in Alfred's workflow data directory:
   Tracks the five most recent unique plays, simplified recent-item labels, and per-video play counts
 * `settings.json`
   Stores the selected Max, Medium, or Low audio level
+* `ffplay.log`
+  Stores diagnostics for the latest player launch locally
 
 The workflow bundle also includes matching custom icon assets for quick picks, recent items, playback controls, audio levels, and warning states inside Alfred.
 
@@ -191,3 +209,7 @@ Search terms for discoverability:
 * Background YouTube audio on macOS
 * Alfred media control
 * Alfred recent history workflow
+
+## Development disclosure
+
+This workflow was developed with assistance from OpenAI Codex. Its Python source is included in the workflow and available in this repository for inspection. Automated tests and testing limitations are documented in [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).

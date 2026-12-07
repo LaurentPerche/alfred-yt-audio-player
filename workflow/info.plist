@@ -23,7 +23,7 @@
     </array>
   </dict>
   <key>createdby</key>
-  <string>OpenAI Codex</string>
+  <string>Laurent Perche (with OpenAI Codex)</string>
   <key>description</key>
   <string>Play YouTube URLs as audio through yt-dlp and ffplay, with volume presets, clipboard fallback, quick picks, and five-item history.</string>
   <key>disabled</key>
@@ -127,8 +127,8 @@ python3 yt_audio_workflow.py dispatch "${1:-}" &gt;&gt; "${alfred_workflow_data:
     </dict>
   </dict>
   <key>version</key>
-  <string>0.12.1</string>
+  <string>1.0.0</string>
   <key>webaddress</key>
-  <string></string>
+  <string>https://github.com/LaurentPerche/alfred-yt-audio-player</string>
 </dict>
 </plist>
