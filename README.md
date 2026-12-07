@@ -30,13 +30,17 @@ This workflow is for people who already live in Alfred and want a fast way to:
 
 ## Screenshots
 
-Search results with clipboard playback and recent history:
+Current development build (`v0.12.1`): clipboard playback first, then playback controls, the three most-played videos, and audio level last:
 
-![Alfred search results showing clipboard playback and recent items](docs/screenshots/alfred-search-results.png)
+![Alfred results showing clipboard playback, Pause, Stop, three videos ranked by play count, and the matching audio-level icon](docs/screenshots/alfred-search-results.png)
 
 Active playback controls inside Alfred:
 
 ![Alfred showing pause and stop controls for the current audio session](docs/screenshots/alfred-playback-controls.png)
+
+Audio-level choices with matching speaker icons (`yt volume`):
+
+![Alfred audio-level chooser showing Medium, Low, and Max with matching blue speaker icons](docs/screenshots/alfred-audio-levels.png)
 
 ## Release Notes
 
