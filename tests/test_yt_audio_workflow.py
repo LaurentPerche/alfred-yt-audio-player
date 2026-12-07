@@ -40,6 +40,30 @@ class YouTubeUrlTests(unittest.TestCase):
         self.assertFalse(yt_audio_workflow.is_youtube_url("https://example.com/watch?v=abc123"))
 
 
+class AudioResolverTests(unittest.TestCase):
+    def test_prefers_hls_audio_with_direct_audio_fallback(self) -> None:
+        result = Mock(returncode=0, stdout="Video title\nhttps://example.com/audio.m3u8\n")
+        with patch.object(yt_audio_workflow.subprocess, "run", return_value=result) as run:
+            title, stream = yt_audio_workflow.resolve_audio("https://www.youtube.com/watch?v=abc123")
+        command = run.call_args.args[0]
+        self.assertEqual(command[command.index("-f") + 1],
+                         "bestaudio[protocol^=m3u8]/bestaudio/best")
+        self.assertEqual((title, stream), ("Video title", "https://example.com/audio.m3u8"))
+        self.assertEqual(run.call_args.kwargs["timeout"], 45)
+
+
+class NotificationTests(unittest.TestCase):
+    def test_unicode_and_quotes_are_passed_as_applescript_arguments(self) -> None:
+        title = 'Playback failed'
+        message = 'Resolving… "quoted" \n日本語'
+        with patch.object(yt_audio_workflow.subprocess, "run") as run:
+            yt_audio_workflow.notify(title, message)
+        command = run.call_args.args[0]
+        self.assertEqual(command[-2:], [title, message])
+        self.assertNotIn(message, command[2])
+        self.assertIn('on run argv', command[2])
+
+
 class FilterTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tempdir = tempfile.TemporaryDirectory()

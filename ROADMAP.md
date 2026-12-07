@@ -4,6 +4,8 @@
 
 ### v1.0.0 (release candidate)
 
+* Prefer public HLS audio to avoid observed direct-stream 403 failures; fix Unicode notification errors
+
 * Prepare the clipboard-first menu, playback controls, top-three history ranking, and audio presets for public distribution
 * Improve resolver timeout handling and preserve existing audio when a new URL cannot be resolved
 * Keep player diagnostics locally and detect immediate player exits before announcing startup

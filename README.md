@@ -75,6 +75,7 @@ Known caveat:
 * `yt-dlp`
 * `ffplay`
 * Python 3.10 or newer (`python3`)
+* Deno (JavaScript runtime for current yt-dlp YouTube extraction)
 
 The workflow runs `python3` from `PATH` and searches standard Apple Silicon and Intel Homebrew locations. Python 3.10+ is required; the macOS-provided Python may be too old.
 
@@ -101,7 +102,7 @@ The workflow currently accepts common YouTube link formats including:
 1. Install [Homebrew](https://brew.sh/) if needed, then install the dependencies in Terminal:
 
 ```zsh
-brew install python yt-dlp ffmpeg
+brew install python yt-dlp ffmpeg deno
 python3 --version
 ffplay -version
 ```
@@ -110,6 +111,8 @@ Python must be 3.10 or newer. `ffplay` is provided by FFmpeg; check that your in
 
 2. Download **YT Audio Player.alfredworkflow** from [GitHub Releases](https://github.com/LaurentPerche/alfred-yt-audio-player/releases/latest), open it, and import it into Alfred with Powerpack.
 3. Copy a public YouTube video URL, open Alfred, and type `yt`.
+
+Deno provides the JavaScript runtime used by current yt-dlp releases for YouTube extraction; see the [yt-dlp runtime setup guide](https://github.com/yt-dlp/yt-dlp/wiki/EJS).
 
 The workflow does not install dependencies automatically. You do not need a YouTube account, API key, or browser cookies for ordinary public videos.
 
@@ -125,6 +128,7 @@ open "dist/YT Audio Player.alfredworkflow"
 * **Missing dependency:** run the commands above and confirm `command -v python3 yt-dlp ffplay` points to your installed tools. Alfred searches `/opt/homebrew/bin` and `/usr/local/bin` first.
 * **Python error:** check `python3 --version` in Terminal; versions older than 3.10 cannot run this workflow.
 * **YouTube extraction error:** run `brew upgrade yt-dlp`, check your connection, and try a public video without sign-in or regional restrictions.
+* **403 Forbidden:** this candidate prefers public HLS audio because direct media URLs may be rejected. Reimport the updated package if you installed an earlier V1 candidate. This does not bypass unavailable-video or sign-in restrictions.
 * **Player exits or no sound:** check your Mac output device and selected workflow audio level. Open Alfred's workflow debugger for action errors; `ffplay.log` in the workflow data directory contains player diagnostics from the latest launch. Surviving the brief startup check confirms the process is running, not that audible output is guaranteed.
 * **Reporting a bug:** include macOS, Alfred, Python, yt-dlp, and FFmpeg versions plus the relevant error. Review logs before sharing: they may contain video titles, URLs, or temporary stream links.
 

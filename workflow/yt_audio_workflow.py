@@ -670,7 +670,8 @@ def resolve_audio(url: str) -> tuple[str, str]:
         YTDLP_BIN,
         "--no-playlist",
         "-f",
-        "bestaudio/best",
+        # Public HLS audio can remain playable when direct media URLs return 403.
+        "bestaudio[protocol^=m3u8]/bestaudio/best",
         "--print",
         "%(title)s",
         "--get-url",
@@ -694,8 +695,9 @@ def resolve_audio(url: str) -> tuple[str, str]:
 
 
 def notify(title: str, message: str) -> None:
-    script = f"display notification {json.dumps(message)} with title {json.dumps(title)}"
-    subprocess.run(["osascript", "-e", script], check=False)
+    # Pass text as arguments: JSON Unicode escapes are not AppleScript syntax.
+    script = "on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run"
+    subprocess.run(["osascript", "-e", script, title, message], check=False)
 
 
 def start_playback(
