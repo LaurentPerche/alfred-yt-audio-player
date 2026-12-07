@@ -30,7 +30,14 @@ RECENT_ICON = {"path": str(ICON_DIR / "recent.png")}
 PAUSE_ICON = {"path": str(ICON_DIR / "pause.png")}
 RESUME_ICON = {"path": str(ICON_DIR / "resume.png")}
 STOP_ICON = {"path": str(ICON_DIR / "stop.png")}
+VOLUME_ICON = {"path": str(ICON_DIR / "volume.png")}
 WARNING_ICON = {"path": str(ICON_DIR / "warning.png")}
+DEFAULT_VOLUME_LEVEL = "max"
+VOLUME_PRESETS = {
+    "max": 100,
+    "medium": 55,
+    "low": 25,
+}
 
 
 def workflow_data_dir() -> Path:
@@ -49,6 +56,7 @@ def workflow_data_dir() -> Path:
 
 STATE_PATH = workflow_data_dir() / "state.json"
 HISTORY_PATH = workflow_data_dir() / "history.json"
+SETTINGS_PATH = workflow_data_dir() / "settings.json"
 
 
 def load_json(path: Path, default: Any) -> Any:
@@ -163,6 +171,7 @@ def alfred_item(
     uid: str | None = None,
     variables: dict[str, str] | None = None,
     icon: dict[str, str] | None = None,
+    autocomplete: str | None = None,
 ) -> dict[str, Any]:
     item: dict[str, Any] = {
         "title": title,
@@ -177,11 +186,84 @@ def alfred_item(
         item["variables"] = variables
     if icon:
         item["icon"] = icon
+    if autocomplete is not None:
+        item["autocomplete"] = autocomplete
     return item
 
 
 def action_arg(action: str, value: str = "") -> str:
     return json.dumps({"action": action, "value": value})
+
+
+def volume_label(level: str) -> str:
+    return level.capitalize()
+
+
+def load_volume_level() -> str:
+    settings = load_json(SETTINGS_PATH, {})
+    if not isinstance(settings, dict):
+        return DEFAULT_VOLUME_LEVEL
+    level = settings.get("volume_level")
+    if level not in VOLUME_PRESETS:
+        return DEFAULT_VOLUME_LEVEL
+    return level
+
+
+def set_volume_level(level: str) -> str:
+    normalized = level.strip().lower()
+    if normalized not in VOLUME_PRESETS:
+        choices = ", ".join(VOLUME_PRESETS)
+        raise ValueError(f"Unknown audio level: {level}. Choose {choices}.")
+
+    settings = load_json(SETTINGS_PATH, {})
+    if not isinstance(settings, dict):
+        settings = {}
+    settings["volume_level"] = normalized
+    save_json(SETTINGS_PATH, settings)
+    return normalized
+
+
+def volume_status_item() -> dict[str, Any]:
+    level = load_volume_level()
+    return alfred_item(
+        title=f"Audio level: {volume_label(level)}",
+        subtitle="Choose Max, Medium, or Low",
+        valid=False,
+        uid="volume::status",
+        autocomplete="volume",
+        icon=VOLUME_ICON,
+    )
+
+
+def volume_choice_items(query: str = "") -> list[dict[str, Any]]:
+    current = load_volume_level()
+    needle = query.strip().lower()
+    items = []
+    for level, percent in VOLUME_PRESETS.items():
+        label = volume_label(level)
+        if needle and needle not in level:
+            continue
+        status = "Current level" if level == current else f"Set playback audio to {percent}%"
+        items.append(
+            alfred_item(
+                title=label,
+                subtitle=f"{percent}% • {status}",
+                arg=action_arg("set_volume", level),
+                uid=f"volume::{level}",
+                icon=VOLUME_ICON,
+            )
+        )
+    return items
+
+
+def volume_query_value(query: str) -> str | None:
+    trimmed = query.strip().lower()
+    for prefix in ("volume", "vol"):
+        if trimmed == prefix:
+            return ""
+        if trimmed.startswith(f"{prefix} "):
+            return trimmed[len(prefix) + 1 :].strip()
+    return None
 
 
 def load_history() -> list[dict[str, Any]]:
@@ -285,7 +367,7 @@ def pause_playback() -> dict[str, Any]:
     except PermissionError:
         os.kill(pid, signal.SIGSTOP)
 
-    return update_state(paused=True)
+    return update_state(paused=True, paused_at=int(time.time()))
 
 
 def resume_playback() -> dict[str, Any]:
@@ -304,7 +386,31 @@ def resume_playback() -> dict[str, Any]:
     except PermissionError:
         os.kill(pid, signal.SIGCONT)
 
-    return update_state(paused=False)
+    now = int(time.time())
+    paused_at = state.get("paused_at")
+    paused_seconds = int(state.get("accumulated_pause_seconds", 0))
+    if isinstance(paused_at, int):
+        paused_seconds += max(0, now - paused_at)
+    return update_state(
+        paused=False,
+        paused_at=None,
+        accumulated_pause_seconds=paused_seconds,
+    )
+
+
+def playback_position_seconds(state: dict[str, Any], now: int | None = None) -> int:
+    started_at = state.get("started_at")
+    if not isinstance(started_at, int):
+        return 0
+
+    current_time = int(time.time()) if now is None else now
+    if state.get("paused") and isinstance(state.get("paused_at"), int):
+        current_time = state["paused_at"]
+
+    offset = int(state.get("position_offset_seconds", 0))
+    paused_seconds = int(state.get("accumulated_pause_seconds", 0))
+    active_seconds = max(0, current_time - started_at - paused_seconds)
+    return max(0, offset + active_seconds)
 
 
 def update_history(url: str, title: str) -> None:
@@ -364,8 +470,6 @@ def quick_pick_entries() -> list[dict[str, Any]]:
         ),
     )
     for entry in ranked:
-        if int(entry.get("play_count", 0)) < 2:
-            continue
         picks.append(entry)
         if len(picks) >= QUICK_PICK_LIMIT:
             break
@@ -466,6 +570,23 @@ def filter_items(query: str) -> dict[str, Any]:
         )
         return {"items": items}
 
+    volume_query = volume_query_value(query)
+    if volume_query is not None:
+        choices = volume_choice_items(volume_query)
+        if choices:
+            return {"items": choices}
+        return {
+            "items": [
+                alfred_item(
+                    title="Choose Max, Medium, or Low",
+                    subtitle="Type yt volume to see every audio level",
+                    valid=False,
+                    autocomplete="volume",
+                    icon=WARNING_ICON,
+                )
+            ]
+        }
+
     controls = active_control_items()
     state = current_state()
     active_url = state.get("url")
@@ -510,7 +631,6 @@ def filter_items(query: str) -> dict[str, Any]:
                 )
             )
     else:
-        items.extend(controls)
         clipboard = clipboard_text()
         if is_youtube_url(clipboard):
             normalized = normalized_youtube_url(clipboard)
@@ -523,7 +643,7 @@ def filter_items(query: str) -> dict[str, Any]:
                     icon=PLAY_ICON,
                 )
             )
-        else:
+        elif not controls and not quick_picks:
             items.append(
                 alfred_item(
                     title="Clipboard does not contain a YouTube URL",
@@ -532,9 +652,16 @@ def filter_items(query: str) -> dict[str, Any]:
                     icon=WARNING_ICON,
                 )
             )
+        items.extend(controls)
         items.extend(quick_picks)
 
-    items.extend(recent)
+    if trimmed:
+        items.extend(recent)
+    if not trimmed:
+        items.append(volume_status_item())
+        # Omit UIDs so Alfred's learned selections cannot override this order.
+        for item in items:
+            item.pop("uid", None)
     return {"items": items}
 
 
@@ -542,12 +669,18 @@ def resolve_audio(url: str) -> tuple[str, str]:
     command = [
         YTDLP_BIN,
         "--no-playlist",
+        "-f",
+        # Public HLS audio can remain playable when direct media URLs return 403.
+        "bestaudio[protocol^=m3u8]/bestaudio/best",
         "--print",
         "%(title)s",
         "--get-url",
         url,
     ]
-    result = subprocess.run(command, check=False, capture_output=True, text=True)
+    try:
+        result = subprocess.run(command, check=False, capture_output=True, text=True, timeout=45)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError("Could not resolve YouTube audio. Check your connection and update yt-dlp.") from exc
     if result.returncode != 0:
         error_text = (result.stderr or result.stdout).strip() or "Unknown yt-dlp failure"
         raise RuntimeError(error_text)
@@ -562,45 +695,84 @@ def resolve_audio(url: str) -> tuple[str, str]:
 
 
 def notify(title: str, message: str) -> None:
-    script = f"display notification {json.dumps(message)} with title {json.dumps(title)}"
-    subprocess.run(["osascript", "-e", script], check=False)
+    # Pass text as arguments: JSON Unicode escapes are not AppleScript syntax.
+    script = "on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run"
+    subprocess.run(["osascript", "-e", script, title, message], check=False)
 
 
-def start_playback(url: str) -> int:
+def start_playback(
+    url: str,
+    *,
+    start_at_seconds: int = 0,
+    update_play_history: bool = True,
+    announce: bool = True,
+    paused: bool = False,
+) -> int:
     normalized = normalized_youtube_url(url)
     missing = dependency_errors()
     if missing:
         raise RuntimeError(f"Missing required dependencies: {', '.join(missing)}")
 
-    stop_existing_playback()
-    notify("YT Audio Player", "Resolving YouTube audio stream…")
+    if announce:
+        notify("YT Audio Player", "Resolving YouTube audio stream…")
     title, stream_url = resolve_audio(normalized)
+    volume_level = load_volume_level()
+    volume_percent = VOLUME_PRESETS[volume_level]
+    stop_existing_playback()
 
-    process = subprocess.Popen(
-        [
-            FFPLAY_BIN,
-            "-nodisp",
-            "-autoexit",
-            "-loglevel",
-            "error",
-            stream_url,
-        ],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        preexec_fn=os.setsid,
-    )
+    command = [
+        FFPLAY_BIN,
+        "-nodisp",
+        "-autoexit",
+        "-loglevel",
+        "error",
+        "-volume",
+        str(volume_percent),
+    ]
+    if start_at_seconds > 0:
+        command.extend(["-ss", str(start_at_seconds)])
+    command.append(stream_url)
+
+    log_path = STATE_PATH.parent / "ffplay.log"
+    try:
+        with log_path.open("w") as error_log:
+            process = subprocess.Popen(
+                command,
+                stdout=subprocess.DEVNULL,
+                stderr=error_log,
+                preexec_fn=os.setsid,
+            )
+        try:
+            process.wait(timeout=0.5)
+        except subprocess.TimeoutExpired:
+            pass
+        else:
+            STATE_PATH.unlink(missing_ok=True)
+            raise RuntimeError(f"Audio player exited before playback started. See {log_path}")
+    except OSError as exc:
+        raise RuntimeError("Could not start ffplay. Check your FFmpeg installation.") from exc
+    now = int(time.time())
+    if paused:
+        os.killpg(process.pid, signal.SIGSTOP)
     save_json(
         STATE_PATH,
         {
             "pid": process.pid,
             "url": normalized,
             "title": title,
-            "started_at": int(time.time()),
-            "paused": False,
+            "started_at": now,
+            "paused": paused,
+            "paused_at": now if paused else None,
+            "accumulated_pause_seconds": 0,
+            "position_offset_seconds": start_at_seconds,
+            "volume_level": volume_level,
+            "volume_percent": volume_percent,
         },
     )
-    update_history(normalized, title)
-    notify("Now playing", title)
+    if update_play_history:
+        update_history(normalized, title)
+    if announce:
+        notify("Playback started", f"{title} ({volume_label(volume_level)} volume)")
     return process.pid
 
 
@@ -663,6 +835,44 @@ def command_stop(_: list[str]) -> int:
     return 0
 
 
+def command_set_volume(args: list[str]) -> int:
+    if not args:
+        message = "Choose an audio level: max, medium, or low"
+        notify("Audio level unchanged", message)
+        print(message, file=sys.stderr)
+        return 1
+    active_state = current_state()
+    try:
+        level = set_volume_level(args[0])
+    except ValueError as exc:
+        message = str(exc)
+        notify("Audio level unchanged", message)
+        print(message, file=sys.stderr)
+        return 1
+
+    label = volume_label(level)
+    if active_state:
+        position = playback_position_seconds(active_state)
+        try:
+            start_playback(
+                active_state["url"],
+                start_at_seconds=position,
+                update_play_history=False,
+                announce=False,
+                paused=bool(active_state.get("paused")),
+            )
+        except (OSError, RuntimeError, ValueError) as exc:
+            message = f"{label} was saved, but current playback could not be updated: {exc}"
+            notify("Audio level partially updated", message)
+            print(message, file=sys.stderr)
+            return 1
+        notify("Audio level updated", f"{label} applied to current playback")
+    else:
+        notify("Audio level updated", f"{label} will be used for the next playback")
+    print(f"Set audio level to {label}")
+    return 0
+
+
 def command_dispatch(args: list[str]) -> int:
     raw_payload = first_payload(args)
     if not raw_payload:
@@ -689,6 +899,8 @@ def command_dispatch(args: list[str]) -> int:
         return command_resume([])
     if action == "stop":
         return command_stop([])
+    if action == "set_volume":
+        return command_set_volume([value])
 
     message = f"Unknown workflow action: {action}"
     notify("Playback failed", message)
@@ -713,6 +925,8 @@ def main(argv: list[str]) -> int:
         return command_resume(args)
     if command == "stop":
         return command_stop(args)
+    if command == "set-volume":
+        return command_set_volume(args)
     if command == "dispatch":
         return command_dispatch(args)
 

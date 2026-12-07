@@ -2,6 +2,21 @@
 
 Total estimated effort so far: ~9 hours
 
+## v1.0.0 (release candidate)
+
+Release status: prepared for validation; not published
+
+* Includes the clipboard-first menu, Pause/Resume and Stop, top-three ranked history, and matching audio-level icons
+* Adds persistent volume presets, installation guidance, and local player diagnostics
+* Detects immediate player failure and preserves existing playback if URL resolution fails
+* Fixes playback of public videos whose direct audio URLs return HTTP 403 by preferring HLS audio, with direct-audio fallback
+* Fixes notifications containing Unicode or quotes by passing text as AppleScript arguments
+* 34 unit tests and real ffplay controls with a local dummy-audio fixture pass
+* A public history video was successfully decoded via HLS after direct WebM and M4A audio returned 403; fresh Alfred import and audible playback remain unverified for this rebuilt candidate. Other videos can still fail with bot verification or availability errors
+* See `RELEASE_CHECKLIST.md` for the publication gate
+
+No shipped-release effort has been added to the cumulative total for this candidate.
+
 ## v0.11.0
 
 Release status: public feature release

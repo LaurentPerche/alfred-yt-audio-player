@@ -145,6 +145,10 @@ When user action is required, clearly separate:
 
 ## Project-Specific Notes
 
+* Keep public release status separate from release-candidate preparation. A failed live YouTube check must remain visible in the release checklist; local fixture tests do not substitute for an audible Alfred playback check.
+
+* Default `yt` results should prioritize a valid clipboard URL, then Pause/Resume and Stop when active, then up to three most-played videos from recent history in descending play-count order. Include single-play videos and omit additional recent-video rows. Keep audio level last and prevent Alfred's learned selections from changing that order.
+
 Use this section only for preferences that apply to the current project and should not be assumed for every other project.
 
 Examples:
