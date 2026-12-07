@@ -91,16 +91,13 @@ class FilterTests(unittest.TestCase):
             with patch.object(yt_audio_workflow, "clipboard_text", return_value="https://youtu.be/abc123"):
                 payload = yt_audio_workflow.filter_items("")
         self.assertEqual(payload["items"][0]["title"], "Play clipboard URL")
-        self.assertEqual(payload["items"][1]["title"], "Audio level: Max")
-        self.assertEqual(payload["items"][2]["title"], "First")
-        self.assertEqual(payload["items"][3]["title"], "Second")
-        self.assertEqual(payload["items"][2]["subtitle"], "3 plays")
-        self.assertEqual(payload["items"][3]["subtitle"], "Played yesterday • 1 play")
-        self.assertNotIn("youtube.com", payload["items"][2]["subtitle"])
-        self.assertNotEqual(
-            payload["items"][2]["icon"]["path"],
-            payload["items"][3]["icon"]["path"],
-        )
+        self.assertEqual(payload["items"][1]["title"], "First")
+        self.assertEqual(payload["items"][2]["title"], "Second")
+        self.assertEqual(payload["items"][3]["title"], "Audio level: Max")
+        self.assertEqual(payload["items"][1]["subtitle"], "3 plays")
+        self.assertEqual(payload["items"][2]["subtitle"], "1 play")
+        self.assertNotIn("youtube.com", payload["items"][1]["subtitle"])
+        self.assertTrue(all("uid" not in item for item in payload["items"]))
 
     def test_filter_shows_pause_and_stop_controls_when_active(self) -> None:
         state = {
@@ -176,7 +173,7 @@ class FilterTests(unittest.TestCase):
         recent_item = next(item for item in payload["items"] if item["title"] == "Legacy Title")
         self.assertEqual(recent_item["subtitle"], "Played today")
 
-    def test_quick_picks_are_limited_to_top_three_and_removed_from_recents(self) -> None:
+    def test_default_menu_only_shows_top_three_videos(self) -> None:
         now = datetime.now()
         history = [
             {
@@ -186,19 +183,53 @@ class FilterTests(unittest.TestCase):
                 "play_count": play_count,
                 "played_at": int((now - timedelta(minutes=index)).timestamp()),
             }
-            for index, play_count in enumerate((7, 6, 5, 4, 1), start=1)
+            for index, play_count in enumerate((5, 7, 6, 4, 1), start=1)
         ]
         with self.patch_data_dir(), self.patch_paths():
             (self.data_dir / "history.json").write_text(json.dumps(history))
             with patch.object(yt_audio_workflow, "clipboard_text", return_value="https://youtu.be/abc123"):
                 payload = yt_audio_workflow.filter_items("")
 
-        quick_pick_titles = [item["title"] for item in payload["items"][2:5]]
-        self.assertEqual(quick_pick_titles, ["Video 1", "Video 2", "Video 3"])
-        self.assertEqual(payload["items"][2]["subtitle"], "7 plays")
-        self.assertEqual(payload["items"][4]["subtitle"], "5 plays")
-        remaining_titles = [item["title"] for item in payload["items"][5:]]
-        self.assertEqual(remaining_titles, ["Video 4", "Video 5"])
+        quick_pick_titles = [item["title"] for item in payload["items"][1:4]]
+        self.assertEqual(quick_pick_titles, ["Video 2", "Video 3", "Video 1"])
+        self.assertEqual(payload["items"][1]["subtitle"], "7 plays")
+        self.assertEqual(payload["items"][3]["subtitle"], "5 plays")
+        remaining_titles = [item["title"] for item in payload["items"][4:-1]]
+        self.assertEqual(remaining_titles, [])
+        self.assertEqual(payload["items"][-1]["title"], "Audio level: Max")
+
+    def test_clipboard_then_controls_then_quick_picks(self) -> None:
+        history = [
+            {"url": f"https://www.youtube.com/watch?v={index}",
+             "title": f"Video {index}", "play_count": count, "played_at": index}
+            for index, count in enumerate((5, 8, 5), start=1)
+        ]
+        with self.patch_data_dir(), self.patch_paths():
+            (self.data_dir / "history.json").write_text(json.dumps(history))
+            with patch.object(yt_audio_workflow, "clipboard_text", return_value="https://youtu.be/abc123"), patch.object(
+                yt_audio_workflow, "active_control_items",
+                return_value=[{"title": "Pause current audio"}, {"title": "Stop current audio"}],
+            ):
+                payload = yt_audio_workflow.filter_items("")
+        self.assertEqual([item["title"] for item in payload["items"]], [
+            "Play clipboard URL", "Pause current audio", "Stop current audio",
+            "Video 2", "Video 3", "Video 1", "Audio level: Max",
+        ])
+        self.assertTrue(all("uid" not in item for item in payload["items"]))
+
+    def test_no_clipboard_starts_with_controls_then_single_play_video(self) -> None:
+        history = [{"url": "https://www.youtube.com/watch?v=one",
+                    "title": "One play", "play_count": 1, "played_at": 1}]
+        with self.patch_data_dir(), self.patch_paths():
+            (self.data_dir / "history.json").write_text(json.dumps(history))
+            with patch.object(yt_audio_workflow, "clipboard_text", return_value="not a URL"), patch.object(
+                yt_audio_workflow, "active_control_items",
+                return_value=[{"title": "Resume current audio"}, {"title": "Stop current audio"}],
+            ):
+                payload = yt_audio_workflow.filter_items("")
+        self.assertEqual([item["title"] for item in payload["items"]], [
+            "Resume current audio", "Stop current audio", "One play", "Audio level: Max",
+        ])
 
     def test_filter_shows_invalid_clipboard_message(self) -> None:
         with self.patch_data_dir(), self.patch_paths():

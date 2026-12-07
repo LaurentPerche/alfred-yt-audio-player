@@ -30,6 +30,7 @@ RECENT_ICON = {"path": str(ICON_DIR / "recent.png")}
 PAUSE_ICON = {"path": str(ICON_DIR / "pause.png")}
 RESUME_ICON = {"path": str(ICON_DIR / "resume.png")}
 STOP_ICON = {"path": str(ICON_DIR / "stop.png")}
+VOLUME_ICON = {"path": str(ICON_DIR / "volume.png")}
 WARNING_ICON = {"path": str(ICON_DIR / "warning.png")}
 DEFAULT_VOLUME_LEVEL = "max"
 VOLUME_PRESETS = {
@@ -230,6 +231,7 @@ def volume_status_item() -> dict[str, Any]:
         valid=False,
         uid="volume::status",
         autocomplete="volume",
+        icon=VOLUME_ICON,
     )
 
 
@@ -248,6 +250,7 @@ def volume_choice_items(query: str = "") -> list[dict[str, Any]]:
                 subtitle=f"{percent}% • {status}",
                 arg=action_arg("set_volume", level),
                 uid=f"volume::{level}",
+                icon=VOLUME_ICON,
             )
         )
     return items
@@ -467,8 +470,6 @@ def quick_pick_entries() -> list[dict[str, Any]]:
         ),
     )
     for entry in ranked:
-        if int(entry.get("play_count", 0)) < 2:
-            continue
         picks.append(entry)
         if len(picks) >= QUICK_PICK_LIMIT:
             break
@@ -630,7 +631,6 @@ def filter_items(query: str) -> dict[str, Any]:
                 )
             )
     else:
-        items.extend(controls)
         clipboard = clipboard_text()
         if is_youtube_url(clipboard):
             normalized = normalized_youtube_url(clipboard)
@@ -643,7 +643,7 @@ def filter_items(query: str) -> dict[str, Any]:
                     icon=PLAY_ICON,
                 )
             )
-        else:
+        elif not controls and not quick_picks:
             items.append(
                 alfred_item(
                     title="Clipboard does not contain a YouTube URL",
@@ -652,10 +652,16 @@ def filter_items(query: str) -> dict[str, Any]:
                     icon=WARNING_ICON,
                 )
             )
-        items.append(volume_status_item())
+        items.extend(controls)
         items.extend(quick_picks)
 
-    items.extend(recent)
+    if trimmed:
+        items.extend(recent)
+    if not trimmed:
+        items.append(volume_status_item())
+        # Omit UIDs so Alfred's learned selections cannot override this order.
+        for item in items:
+            item.pop("uid", None)
     return {"items": items}
 
 

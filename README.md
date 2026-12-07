@@ -16,8 +16,8 @@ This is an early public release. It works well in local testing, but it has not 
 * Stop the current audio automatically when a new item is played.
 * Pause, resume, or stop playback from Alfred while audio is active.
 * Choose a persistent Max, Medium, or Low audio level without changing the volume of other Mac apps.
-* Reopen one of the last five videos you played from recent history, with shorter labels and per-video play counts.
-* Surface up to three most-played videos first as quick picks when you open `yt`.
+* Choose from the three most-played videos in your five-item recent history, with shorter labels and per-video play counts.
+* Surface up to three most-played videos from recent history below the clipboard URL and playback controls when you open `yt`.
 * See Alfred notifications when playback starts, pauses, resumes, stops, or fails.
 
 ## Why It Exists
@@ -46,6 +46,8 @@ The unreleased `v0.12.1` development build adds workflow-specific audio levels:
 * apply a changed level to current playback with a brief reconnect, then keep it as the default
 * leave macOS system volume and audio from other apps unchanged
 * use Max by default for backward-compatible playback
+* keep the clipboard URL first, followed by Pause/Resume, Stop, up to three most-played videos, and audio level last
+* preserve this menu order instead of allowing Alfred's learned selections to reorder it
 
 When audio is already playing, selecting a new level restarts the background stream at approximately the same position so the change is immediately audible. This can cause a brief reconnect because `ffplay` does not expose reliable live volume control for this background process.
 
@@ -115,11 +117,11 @@ For the easiest install path after publishing, download the latest `.alfredworkf
 
 When you type only `yt`, Alfred shows:
 
-* playback controls first when audio is already active
-* `Play clipboard URL` if the clipboard contains a valid YouTube URL
-* the current audio level, with Max, Medium, and Low available through `yt volume`
-* up to three most-played videos first as quick picks
-* the five most recent videos underneath
+* `Play clipboard URL` first if the clipboard contains a valid YouTube URL
+* Pause (or Resume when paused), then Stop, when audio is active
+* up to three most-played videos from the five-item recent history, highest play count first; ties favor the most recently played (videos with only one play are included)
+* no additional recent-video rows in the default menu
+* the current audio level last, with Max, Medium, and Low available through `yt volume`
 * simplified recent-item names when the original YouTube title is noisy
 * how many times each recent video has been played
 
@@ -134,7 +136,7 @@ The workflow stores runtime state in Alfred's workflow data directory:
 * `settings.json`
   Stores the selected Max, Medium, or Low audio level
 
-The workflow bundle also includes custom icon assets used to distinguish quick picks, recent items, playback controls, and warning states visually inside Alfred.
+The workflow bundle also includes matching custom icon assets for quick picks, recent items, playback controls, audio levels, and warning states inside Alfred.
 
 ## Known Limits
 

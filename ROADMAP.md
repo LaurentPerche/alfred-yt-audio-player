@@ -4,6 +4,7 @@
 
 ### v0.12.1 (development)
 
+* Keep clipboard playback first, then Pause/Resume, Stop, the top three most-played videos (including single plays), and audio level last; omit additional recent-video rows; prevent Alfred's learned selections from reordering the default menu
 * Add persistent Max (100%), Medium (55%), and Low (25%) workflow-specific audio levels
 * Expose the preset chooser through `yt volume` and show the current level in the default Alfred results
 * Keep macOS system volume and audio from other apps unchanged
